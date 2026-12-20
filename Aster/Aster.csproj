@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <WindowsSdkPackageVersion>10.0.26100.86</WindowsSdkPackageVersion>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefaultLanguage>zh-CN</DefaultLanguage>
+    <DefineConstants Condition="'$(DesktopChecks)'=='true'">$(DefineConstants);DESKTOP_CHECKS</DefineConstants>
+    <Version>1.4.0-preview.1</Version>
+    <AssemblyName>Aster</AssemblyName>
+    <RootNamespace>Aster</RootNamespace>
+    <Product>Aster</Product>
+    <Title>Aster</Title>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Tests/DesktopChecks.cs" Condition="'$(DesktopChecks)'=='true'" />
+    <Content Include="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="UpdateKey.txt" LogicalName="Aster.UpdateKey" />
+    <Manifest Include="$(ApplicationManifest)" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="XamlToolkit.WinUI.Terminal" Version="0.3.0-alpha" />
+    <ProjectReference Include="../Vendor/Tmds.Ssh.csproj" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.9" />
+  </ItemGroup>
+  <Target Name="UseDesktopRuntime" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <SDKReference Remove="Microsoft.VCLibs.Desktop, Version=14.0;Microsoft.VCLibs, Version=14.0" />
+    </ItemGroup>
+  </Target>
+  <Target Name="PublishUnpackagedXaml" AfterTargets="Publish">
+    <ItemGroup>
+      <XamlResource Include="$(TargetDir)*.xbf;$(TargetDir)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(XamlResource)" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="Assets/app.ico" DestinationFolder="$(PublishDir)/Assets" />
+  </Target>
+</Project>

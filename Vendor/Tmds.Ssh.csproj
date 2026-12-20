@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MIT, upstream tag rel/0.90.1 (e05c57ace917709f51ef9387d10d39eefc5305a2).
+       git archive (zip) HEAD:src/Tmds.Ssh. See local auth compatibility and interactive changes. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.90.1</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+  </ItemGroup>
+  <Target Name="UnpackSource" BeforeTargets="CoreCompile">
+    <Unzip SourceFiles="Tmds.Ssh-0.90.1.zip" DestinationFolder="$(IntermediateOutputPath)upstream" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)upstream/**/*.cs" Exclude="$(IntermediateOutputPath)upstream/UserAuthContext.cs;$(IntermediateOutputPath)upstream/SshSession.Authentication.cs"/>
+    </ItemGroup>
+  </Target>
+</Project>

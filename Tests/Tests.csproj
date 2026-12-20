@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <OutputType>Exe</OutputType>
+  <TargetFramework>net10.0</TargetFramework>
+  <ImplicitUsings>enable</ImplicitUsings>
+  <Nullable>enable</Nullable>
+  <NoWarn>CA1416</NoWarn>
+ </PropertyGroup>
+ <ItemGroup>
+  <Compile Remove="DesktopChecks.cs" />
+  <Compile Include="../Aster/Services/OnlineUpdate.cs" />
+  <EmbeddedResource Include="../Aster/UpdateKey.txt" LogicalName="Aster.UpdateKey" />
+  <Compile Include="../Aster/Models/*.cs;../Aster/Services/OpenSshImport.cs;../Aster/Services/ProfileStore.cs;../Aster/Services/FileTransfer.cs;../Aster/Services/SftpTransfer.cs;../Aster/Services/SshHighlight.cs;../Aster/Services/History*.cs;../Aster/Services/SshService.cs" />
+  <ProjectReference Include="../Vendor/Tmds.Ssh.csproj" />
+  <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.9"/>
+ </ItemGroup>
+</Project>
