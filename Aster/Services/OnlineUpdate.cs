@@ -13,7 +13,7 @@ internal sealed record Release(string Tag, long Size, string Sha256, string Note
 internal static class OnlineUpdate
 {
     const string Repository = "karzert/Aster";
-    const string FileName = "Aster-x64.msi";
+    const string FileName = "Aster-Setup-x64.exe";
     const long MaxSize = 300L * 1024 * 1024;
     static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
@@ -38,7 +38,7 @@ internal static class OnlineUpdate
 
     internal static Release? Select(byte[] json, string current)
     {
-        // MSI major upgrades require a strictly increasing three-part product version.
+        // Publish.ps1 requires a higher numeric version for every release.
         var best = Version.Parse(current.Split('-')[0]);
         bool previews = current.Contains("-preview.", StringComparison.Ordinal);
         using var data = JsonDocument.Parse(json);
@@ -59,12 +59,12 @@ internal static class OnlineUpdate
         if (selected.ValueKind == JsonValueKind.Undefined) return null;
         var name = selected.GetProperty("tag_name").GetString()!;
         var assets = selected.GetProperty("assets").EnumerateArray();
-        var msi = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == FileName);
-        if (msi.ValueKind == JsonValueKind.Undefined ||
+        var installer = assets.SingleOrDefault(a => a.GetProperty("name").GetString() == FileName);
+        if (installer.ValueKind == JsonValueKind.Undefined ||
             !assets.Any(a => a.GetProperty("name").GetString() == FileName + ".sig" && a.GetProperty("size").GetInt64() == 64))
             throw new InvalidDataException("新版尚未提供完整的 x64 安装包和更新签名。");
-        var size = msi.GetProperty("size").GetInt64();
-        if (size is <= 0 or > MaxSize || !msi.TryGetProperty("digest", out var hash) ||
+        var size = installer.GetProperty("size").GetInt64();
+        if (size is <= 0 or > MaxSize || !installer.TryGetProperty("digest", out var hash) ||
             hash.GetString() is not string digest || !Regex.IsMatch(digest, @"\Asha256:[a-f0-9]{64}\z"))
             throw new InvalidDataException("安装包大小或 SHA-256 校验信息无效。");
         var notes = selected.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
@@ -117,7 +117,7 @@ internal static class OnlineUpdate
         using var response = await OpenAsset(client, release.Tag, FileName, ct).ConfigureAwait(false);
         await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         Directory.CreateDirectory(folder);
-        string path = Path.Combine(folder, $"Aster-{Guid.NewGuid():N}.msi");
+        string path = Path.Combine(folder, $"Aster-{Guid.NewGuid():N}.exe");
         await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
         try
         {
@@ -159,11 +159,12 @@ internal static class OnlineUpdate
 
     public static void Launch(FileStream file)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
+        var start = new ProcessStartInfo(file.Name)
         {
             UseShellExecute = false,
-            ArgumentList = { "/i", file.Name, "/norestart" }
+            WorkingDirectory = Path.GetDirectoryName(file.Name)!,
+            ArgumentList = { "/NORESTART" }
         };
-        using var process = Process.Start(start) ?? throw new IOException("无法启动 Windows 安装程序。");
+        using var process = Process.Start(start) ?? throw new IOException("无法启动 Aster 安装向导。");
     }
 }

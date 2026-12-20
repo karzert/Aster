@@ -22,19 +22,15 @@ foreach($file in 'App.xbf','MainWindow.xbf','Aster.pri','Aster.exe','Assets/app.
     if(!(Test-Path "dist/Aster/$file")){throw "Missing $file"}
 }
 if($Installer){
-    if(!(Test-Path .tools/wix/wix.exe)){
-        dotnet tool install wix --version 5.0.2 --tool-path .tools/wix
-        Assert-Step WiX
-    }
-    if(!(Test-Path .tools/wixext5/WixToolset.UI.wixext.dll)){
-        Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/wixtoolset.ui.wixext/5.0.2/wixtoolset.ui.wixext.5.0.2.nupkg -OutFile .tools/wixui.nupkg
-        if((Get-FileHash .tools/wixui.nupkg).Hash -ne '5EF2C707614B9F70B6BBADD2D4ABCB4124EFEE215E9B16BFBC80113079A604C7'){throw 'WiX UI hash mismatch'}
-        tar -xf .tools/wixui.nupkg -C .tools wixext5
-        Assert-Step Extension
-    }
-    .\.tools\wix\wix.exe build -ext .tools/wixext5/WixToolset.UI.wixext.dll -culture zh-CN Packaging/Aster.wxs -arch x64 -pdbtype none -out dist/Aster-x64.msi
-    Assert-Step MSI
-    if((Get-Item dist/Aster-x64.msi).Length -lt 10000000){throw 'Incomplete MSI'}
+    $compiler = @('.tools/inno7/ISCC.exe', "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+        ("{0}\Inno Setup 7\ISCC.exe" -f [Environment]::GetFolderPath('ProgramFilesX86'))) |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (!$compiler) { $compiler = (Get-Command ISCC.exe).Source }
+    $version = ([xml](Get-Content Aster/Aster.csproj -Raw)).Project.PropertyGroup.Version
+    & $compiler /Q "/DAppVersion=$version" "/DNumericVersion=$($version.Split('-')[0]).0" Packaging/Aster.iss
+    Assert-Step ISCC
+    if ((Get-Item dist/Aster-Setup-x64.exe).VersionInfo.ProductVersion.Trim() -cne $version) { throw 'Incorrect installer version' }
     [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path dist/Aster).Path, "$PWD\dist\Aster-win-x64.zip", 'Optimal', $true)
 }
 if($Test){

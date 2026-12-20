@@ -784,7 +784,7 @@ public sealed partial class MainWindow : Window
             string notice = count > 0 ? $"将关闭 {count} 个会话。正在进行的传输和转发也会停止。" : "";
             if (installer != null)
             {
-                if (!await Confirm(this, "退出并安装更新？", "更新签名和文件校验已通过。将保存工作区并打开 Windows 安装向导。" + notice, "退出并安装"))
+                if (!await Confirm(this, "退出并安装更新？", "更新签名和文件校验已通过。将保存工作区并打开 Aster 安装向导。" + notice, "退出并安装"))
                     return false;
             }
             else if (count > 0 && !await Confirm(this, "退出 Aster？", notice, "退出"))

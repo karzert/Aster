@@ -20,11 +20,11 @@ $latest = & $gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draf
 if ($LASTEXITCODE) { throw 'Cannot check existing tags.' }
 foreach ($old in $latest) {
     if ($old -match '^v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]$version.Split('-')[0]) {
-        throw "MSI version must be higher than $old"
+        throw "Release version must be higher than $old"
     }
 }
 & "$PSScriptRoot/Sign.ps1"
-$files = 'Aster-x64.msi','Aster-x64.msi.sig','Aster-win-x64.zip'
+$files = 'Aster-Setup-x64.exe','Aster-Setup-x64.exe.sig','Aster-win-x64.zip'
 $digests = foreach ($file in $files) { "$((Get-FileHash -LiteralPath "dist/$file").Hash.ToLowerInvariant())  $file" }
 $digests | Set-Content -Encoding ascii dist/SHA256SUMS.txt
 $assets = @($files + 'SHA256SUMS.txt' | ForEach-Object { "dist/$_" })

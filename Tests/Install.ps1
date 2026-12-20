@@ -1,28 +1,81 @@
-$ErrorActionPreference='Stop'
+#Requires -Version 7.4
+param([string]$Parent = $env:TEMP, [string]$PreviousInstaller)
+$ErrorActionPreference = 'Stop'
 $dist = (Resolve-Path "$PSScriptRoot/../dist").Path
-$msi = Join-Path $dist 'Aster-x64.msi'
+$setup = Join-Path $dist 'Aster-Setup-x64.exe'
 $source = Join-Path $dist 'Aster'
-$installed = Join-Path $env:LOCALAPPDATA 'Programs\Aster'
-$shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) 'Aster.lnk'
-$reg = 'HKCU:\Software\Aster'
-$installer = New-Object -ComObject WindowsInstaller.Installer
-$existing = $installer.RelatedProducts('{3521A340-9799-4C7F-8204-775F98AF9EB1}')
-if ($existing.Count -gt 0 -or (Test-Path $installed) -or (Test-Path $shortcut) -or (Test-Path $reg)) { throw '发现现有安装，跳过测试。' }
-function Invoke-TestInstaller([string]$mode){
-    $log = Join-Path $PSScriptRoot "..\.tools\msi-$mode.log"
-    $p = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -WindowStyle Hidden -ArgumentList "/$mode ""$msi"" /qn /norestart /L*v ""$log""" -Wait -PassThru
-    if($p.ExitCode -ne 0){throw "MSI exit code $($p.ExitCode) ($mode)"}
+$version = (Get-Item "$source\Aster.exe").VersionInfo.ProductVersion.Split('+')[0]
+$target = Join-Path (Resolve-Path -LiteralPath $Parent).Path "Aster 测试 $([guid]::NewGuid().ToString('N'))"
+$start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Aster.lnk'
+$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Aster.lnk'
+$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\karzert.Aster_is1'
+foreach ($path in $reg,'HKCU:\Software\Aster',$start,$desktop,$target) {
+    if (Test-Path -LiteralPath $path) { throw "Existing installation or shortcut. Skipping test ($path)" }
 }
-Invoke-TestInstaller 'i'
-try {
-    $files=Get-ChildItem $source -Recurse -File
-    foreach($file in $files){
-        $dest = Join-Path $installed ([IO.Path]::GetRelativePath($source,$file.FullName))
-        if((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash){throw "Mismatch $dest"}
+if (Get-Process Aster -ErrorAction SilentlyContinue) { throw 'Close Aster before testing' }
+if (!$PreviousInstaller) { $PreviousInstaller = $setup }
+$previous = (Get-Item -LiteralPath $PreviousInstaller).VersionInfo.ProductVersion.Trim()
+$drive = [IO.Path]::GetPathRoot($target)
+$logDir = Join-Path $PSScriptRoot "../.tools/logs/$([IO.Path]::GetFileName($target))"
+New-Item -ItemType Directory -Path $logDir | Out-Null
+
+function Assert-X64([string]$File) {
+    $pe = [IO.BinaryReader]::new([IO.File]::OpenRead($File))
+    try {
+        $pe.BaseStream.Position = 60
+        $pe.BaseStream.Position = $pe.ReadInt32()
+        if ($pe.ReadUInt32() -ne 0x4550 -or $pe.ReadUInt16() -ne 0x8664) { throw "Not x64 PE $File" }
+    } finally { $pe.Dispose() }
+}
+function Invoke-Wizard([string]$File, [string]$Step, [string]$Options = '') {
+    Assert-X64 $File
+    $log = Join-Path $logDir "$Step.log"
+    $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$log"" $Options"
+    $process = Start-Process -FilePath $File -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -ne 0) { throw "$Step exit $($process.ExitCode). See $log" }
+    if (Select-String -LiteralPath $log -Pattern 'msiexec|Config\.Msi|\.msi\b') { throw "Unexpected MSI activity in $log" }
+    "PASS $drive $Step x64, exit 0"
+}
+function Assert-Registration([string]$Expected) {
+    $record = Get-ItemProperty -LiteralPath $reg
+    if ($record.InstallLocation.TrimEnd('\') -ne $target -or $record.DisplayVersion -ne $Expected) {
+        throw 'Wrong installation directory or version'
     }
-    if(!(Test-Path $shortcut)){throw 'Missing shortcut'}
-    "PASS $($files.Count) installed files, SHA256 and Start Menu shortcut"
+    if ((Get-Item "$target\Aster.exe").VersionInfo.ProductVersion.Split('+')[0] -ne $Expected) { throw 'Wrong application version' }
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($link in $start,$desktop) {
+        if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne "$target\Aster.exe") {
+            throw "Incorrect shortcut $link"
+        }
+    }
+    "PASS $drive $Expected HKCU, correct directory and shortcuts"
 }
-finally { Invoke-TestInstaller 'x' }
-if((Test-Path "$installed\Aster.exe") -or (Test-Path $shortcut)){throw 'Uninstall incomplete'}
-'PASS uninstall'
+
+$uninstall = "$target\unins000.exe"
+$marker = "$target\keep.txt"
+try {
+    Invoke-Wizard $PreviousInstaller 'install' "/DIR=""$target"" /TASKS=desktopicon"
+    Assert-Registration $previous
+    Set-Content -LiteralPath $marker 'keep'
+    Invoke-Wizard $setup 'upgrade'
+    Assert-Registration $version
+    $files = Get-ChildItem $source -File -Recurse
+    foreach ($file in $files) {
+        $dest = Join-Path $target ([IO.Path]::GetRelativePath($source, $file.FullName))
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+            throw "Installed file mismatch $dest"
+        }
+    }
+    "PASS $drive $($files.Count) installed file hashes"
+} finally {
+    if ((Test-Path -LiteralPath $uninstall) -and (Get-ItemPropertyValue $reg InstallLocation).TrimEnd('\') -eq $target) {
+        Invoke-Wizard $uninstall 'uninstall'
+    }
+}
+foreach ($path in $reg,$desktop,$start) {
+    if (Test-Path -LiteralPath $path) { throw "Incomplete uninstall $path" }
+}
+if ((Get-Content -LiteralPath $marker) -ne 'keep') { throw 'Unrelated file was modified' }
+Remove-Item -LiteralPath $marker
+[IO.Directory]::Delete($target, $false)
+"PASS $drive no registered installation, shortcuts or program files left, unrelated file preserved"

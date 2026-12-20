@@ -23,22 +23,16 @@ try {
     if ([Convert]::ToBase64String($key.ExportSubjectPublicKeyInfo()) -cne [IO.File]::ReadAllText($public).Trim()) { throw 'Wrong publisher key' }
     $version = ([xml](Get-Content "$root\Aster\Aster.csproj" -Raw)).Project.PropertyGroup.Version
     if ($version -cnotmatch '^\d+\.\d+\.\d+(-preview\.[1-9]\d*)?$') { throw 'Unexpected version' }
-    $msi = "$root\dist\Aster-x64.msi"
-    $installer = New-Object -ComObject WindowsInstaller.Installer
-    $database = $installer.OpenDatabase($msi, 0)
-    function Read-MsiProperty([string]$name) {
-        $view = $database.OpenView("SELECT Value FROM Property WHERE Property='$name'")
-        $view.Execute()
-        $view.Fetch().StringData(1)
+    $installer = "$root\dist\Aster-Setup-x64.exe"
+    $info = (Get-Item -LiteralPath $installer).VersionInfo
+    if ($info.ProductName.Trim() -cne 'Aster' -or $info.ProductVersion.Trim() -cne $version) {
+        throw 'Wrong installer identity or version'
     }
-    if ((Read-MsiProperty ProductVersion) -ne $version.Split('-')[0] -or
-        (Read-MsiProperty UpgradeCode) -ne '{3521A340-9799-4C7F-8204-775F98AF9EB1}' -or
-        (Read-MsiProperty ProductName) -ne 'Aster') { throw 'Wrong MSI identity' }
-    $digest = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
-    $payload = [Text.Encoding]::UTF8.GetBytes("karzert/Aster v$version Aster-x64.msi $digest")
+    $digest = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    $payload = [Text.Encoding]::UTF8.GetBytes("karzert/Aster v$version Aster-Setup-x64.exe $digest")
     $signature = $key.SignData($payload, [Security.Cryptography.HashAlgorithmName]::SHA256)
     if (!$key.VerifyData($payload, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256)) { throw 'Invalid signature' }
-    [IO.File]::WriteAllBytes("$msi.sig", $signature)
+    [IO.File]::WriteAllBytes("$installer.sig", $signature)
     "Signed v$version ($digest)"
 } finally {
     if ($bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }

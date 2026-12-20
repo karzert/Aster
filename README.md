@@ -10,7 +10,9 @@ Aster 把本地命令行、远程服务器和文件传输放在同一个工作�
 
 ## 快速开始
 
-1. 在 Windows 11 x64 上安装 **Aster-x64.msi**，可选择安装目录和桌面快捷方式。也可完整解压 **Aster-win-x64.zip**，运行其中的 Aster.exe。程序随附所需运行库。
+**从旧版迁移**　使用 MSI 安装的用户，请先备份配置、退出 Aster，在 Windows 的“已安装的应用”中卸载旧版，再手动运行一次 EXE 安装包。已卸载可直接安装。保留原 Windows 账户下的 Aster 数据目录，后续可在应用内在线更新。
+
+1. 在 Windows 11 x64 上安装 **Aster-Setup-x64.exe**，可选择安装目录和桌面快捷方式。也可完整解压 **Aster-win-x64.zip**，运行其中的 Aster.exe。程序随附所需运行库。
 2. 按 **Ctrl+Shift+T**，选择本地终端，或输入 <code>user@host:22</code> 临时登录。按 **Ctrl+Shift+M** 保存常用主机、选择认证方式或导入 OpenSSH 配置。
 3. 第一次连接先通过可信渠道核对主机指纹。已保存的主机可以选择登录成功后加密保存密码。修改服务器密码后，按提示验证并更新本地记录。
 
@@ -34,18 +36,18 @@ Aster 把本地命令行、远程服务器和文件传输放在同一个工作�
 
 - 配置保存在当前 Windows 用户的本地应用数据目录下。凭据使用 Windows DPAPI 加密，配置备份不含密码和私钥。升级前建议先备份配置。
 - 应用内更新会核验发布者的独立签名、文件大小和 SHA-256。首次安装请使用本仓库 Releases 并核对 SHA256SUMS.txt。
-- 本次为 **1.4.0-preview.1**。EXE 和 MSI 暂无 Authenticode 签名，干净系统安装、升级失败回滚、多显示器缩放和长时间运行仍待验收。请先在测试环境试用。
+- 本次为 **1.4.1-preview.1**。应用和安装器暂无 Authenticode 签名，干净系统安装、升级失败回滚、多显示器缩放和长时间运行仍待验收。请先在测试环境试用。
 - 反馈问题时，请移除日志、截图和配置中的密码、密钥及真实主机信息。
 
 ## 从源码构建
 
-在 Windows 11 x64 上安装 .NET 10 SDK 和 PowerShell 7，使用可访问 NuGet 的环境。从解压后的工程根目录运行以下命令。建议使用新的输出目录，避免残留文件被 WiX 的通配符打包。
+在 Windows 11 x64 上安装 .NET 10 SDK 和 PowerShell 7，使用可访问 NuGet 的环境。从解压后的工程根目录运行以下命令。建议使用新的输出目录，避免残留文件被打入安装包。
 
 ```powershell
 pwsh -File .\Build.ps1 -Installer
 ```
 
-省略 `-Installer` 仅生成自包含应用。脚本优先使用本地 `.tools\sdk10`，否则使用 PATH 中的 dotnet。还原使用锁文件，首次打包会在 `.tools\wix` 安装 WiX 5.0.2。同时从 NuGet 获取 WiX UI 5.0.2，核对固定 SHA-256 后解出扩展。安装包使用简体中文向导，允许自选安装目录和桌面快捷方式。没有自动签名步骤。交付时采用相同的还原、发布和 WiX 命令，并将还原源限定在本机已有包缓存。未在空白联网机器上复建。
+省略 `-Installer` 仅生成自包含应用。构建优先使用 .tools/sdk10 和 NuGet 锁文件。打包需要 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64，使用默认安装目录、.tools/inno7 或将 ISCC.exe 加入 PATH。简体中文语言文件随编译器提供。安装向导和卸载器均为原生 x64，直接处理程序文件。构建不包含签名，发布时另行生成应用内更新签名。
 
 ## 测试
 
@@ -73,7 +75,7 @@ pwsh -File .\Build.ps1 -Test
 |---|---|
 | `Aster` | WinUI 窗口、标签和终端、Views、Services、Models、图标、NuGet 锁文件及第三方声明 |
 | `Vendor` | Tmds.Ssh 0.90.1 源码归档、兼容修订、项目文件与许可 |
-| `Packaging` | 单用户 x64 MSI 定义 |
+| `Packaging` | 当前用户原生 x64 EXE 安装向导和更新发布脚本 |
 | `Tests` | 服务测试、临时 SSH 服务、Agent 测试端与独立桌面检查代码 |
 | `docs` | 使用说明、界面截图和版本发布流程 |
 

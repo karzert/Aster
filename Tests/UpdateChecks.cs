@@ -28,8 +28,8 @@ static class UpdateChecks
         object Item(string tag, bool prerelease = false, bool draft = false) => new
         {
             tag_name = tag, prerelease, draft, body = "更新记录",
-            assets = new object[] { new { name = "Aster-x64.msi", size = data.Length, digest = "sha256:" + hash },
-                new { name = "Aster-x64.msi.sig", size = 64 } }
+            assets = new object[] { new { name = "Aster-Setup-x64.exe", size = data.Length, digest = "sha256:" + hash },
+                new { name = "Aster-Setup-x64.exe.sig", size = 64 } }
         };
         var json = JsonSerializer.SerializeToUtf8Bytes(new[] {
             Item("v1.9.1"), Item("v2.0.0-preview.1", true), Item("v3.0.0", draft:true),
@@ -37,20 +37,28 @@ static class UpdateChecks
         });
         Pass(OnlineUpdate.Select(json,"1.9.0")?.Tag == "v1.10.0", "stable uses highest stable numeric version");
         Pass(OnlineUpdate.Select(json,"1.10.0") == null, "stable ignores preview, draft and malformed tags");
-        Pass(OnlineUpdate.Select(json,"2.0.0-preview.1") == null, "no downgrade or same MSI version");
+        Pass(OnlineUpdate.Select(json,"2.0.0-preview.1") == null, "no downgrade or same version");
         var update = OnlineUpdate.Select(json,"1.9.0-preview.1")!;
         Pass(update.Tag == "v2.0.0-preview.1", "preview receives newer previews");
         Pass(OnlineUpdate.Select(JsonSerializer.SerializeToUtf8Bytes(new[] { Item("v2.0.1") }), "2.0.0-preview.1")?.Tag == "v2.0.1",
             "preview can move to stable");
         try
         {
-            OnlineUpdate.Select(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(json).Replace(".msi.sig", ".other")), "1.8.0");
+            OnlineUpdate.Select(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(json).Replace(".exe.sig", ".other")), "1.8.0");
             throw new Exception("Unsigned release accepted");
         }
         catch (InvalidDataException) { Pass(true, "unsigned release blocked"); }
 
+        try
+        {
+            var legacy = Encoding.UTF8.GetString(json).Replace("Aster-Setup-x64.exe", "Aster-x64.msi");
+            OnlineUpdate.Select(Encoding.UTF8.GetBytes(legacy), "1.8.0");
+            throw new Exception("Legacy installer accepted");
+        }
+        catch (InvalidDataException) { Pass(true, "legacy MSI cannot replace the EXE"); }
+
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        byte[] signature = key.SignData(Encoding.UTF8.GetBytes($"karzert/Aster {update.Tag} Aster-x64.msi {hash}"), HashAlgorithmName.SHA256);
+        byte[] signature = key.SignData(Encoding.UTF8.GetBytes($"karzert/Aster {update.Tag} Aster-Setup-x64.exe {hash}"), HashAlgorithmName.SHA256);
         string folder = Directory.CreateTempSubdirectory("AsterUpdate-").FullName;
         var progress = new Progress<int>();
         try
@@ -93,6 +101,7 @@ static class UpdateChecks
             await Reject("corrupt file removed");
             content = data;
             using var file = await OnlineUpdate.DownloadAsync(client, key, folder, update, progress, default);
+            Pass(Path.GetExtension(file.Name) == ".exe", "download is an executable");
             Pass(File.ReadAllBytes(file.Name).SequenceEqual(data), "signed download verified");
             try { using var write = File.OpenWrite(file.Name); throw new Exception("File not locked"); }
             catch (IOException) { Pass(true, "installer remains write-locked during confirmation"); }

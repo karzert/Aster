@@ -270,7 +270,7 @@ internal sealed class SettingsPage
                 progress.Visibility = Visibility.Collapsed;
                 if (release == null) { status.Text = "当前已是最新版本"; return; }
                 status.Text = $"发现新版本 {release.Tag}";
-                var info = Stack(Text($"Windows 11 x64   ·   MSI   ·   {release.Size / 1048576.0:F1} MB"));
+                var info = Stack(Text($"Windows 11 x64   ·   EXE   ·   {release.Size / 1048576.0:F1} MB"));
                 if (release.Notes.Length > 0)
                     info.Children.Add(new ScrollViewer { Content = Text(release.Notes, 13), MaxHeight = 200 });
                 info.Children.Add(Text("下载并验证后再确认安装。免安装版会转为使用安装向导，原解压目录保留。", 12, true));

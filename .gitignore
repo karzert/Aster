@@ -10,7 +10,6 @@ dist/
 *.key
 *.pem
 *.log
-*.wixpdb
 __pycache__/
 profiles.json
 trusted-hosts.json
