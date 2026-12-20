@@ -38,6 +38,7 @@ Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
+Source: "..\dist\upgrade-files.txt"; Flags: dontcopy
 Source: "..\dist\Aster\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
@@ -48,6 +49,80 @@ Name: "{userdesktop}\Aster"; Filename: "{app}\Aster.exe"; WorkingDir: "{app}"; T
 Filename: "{app}\Aster.exe"; Description: "{cm:LaunchProgram,Aster}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
 [Code]
+var
+  BackupDir: String;
+  PreviousFiles: TStringList;
+  Committed: Boolean;
+
+function MoveFileEx(Existing, NewName: String; Flags: Cardinal): Boolean;
+  external 'MoveFileExW@kernel32.dll stdcall';
+
+// Move only files from this release. A failed upgrade must not mix two versions.
+procedure PrepareUpgrade();
+var
+  Files: TArrayOfString;
+  I: Integer;
+  Target, Backup: String;
+begin
+  if not DirExists(ExpandConstant('{app}')) then Exit;
+  ExtractTemporaryFile('upgrade-files.txt');
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\upgrade-files.txt'), Files) then
+  begin
+    SuppressibleMsgBox('无法读取升级文件清单，请重新下载安装包。', mbError, MB_OK, IDOK);
+    Abort;
+  end;
+  BackupDir := ExpandConstant('{app}\.aster-rollback');
+  if not CreateDir(BackupDir) then
+  begin
+    SuppressibleMsgBox('无法创建升级备份。请检查目录权限或上次升级保留的文件。' + #13#10 + BackupDir, mbError, MB_OK, IDOK);
+    Abort;
+  end;
+  PreviousFiles := TStringList.Create;
+  for I := 0 to GetArrayLength(Files) - 1 do
+  begin
+    Target := ExpandConstant('{app}\') + Files[I];
+    if not FileExists(Target) then Continue;
+    Backup := BackupDir + '\' + Files[I];
+    if not ForceDirectories(ExtractFileDir(Backup)) or not RenameFile(Target, Backup) then
+    begin
+      Log('Upgrade blocked: ' + Target);
+      SuppressibleMsgBox('无法替换 ' + ExtractFileName(Target) + '。请关闭正在使用该文件的程序，检查目录权限后重试。', mbError, MB_OK, IDOK);
+      Abort;
+    end;
+    PreviousFiles.Add(Files[I]);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then PrepareUpgrade();
+  if CurStep = ssPostInstall then Committed := True;
+end;
+
+procedure DeinitializeSetup();
+var
+  I: Integer;
+  Backup, Target, Folder: String;
+begin
+  if PreviousFiles = nil then Exit;
+  if not Committed then Log('Restoring previous Aster files');
+  for I := PreviousFiles.Count - 1 downto 0 do
+  begin
+    Target := ExpandConstant('{app}\') + PreviousFiles[I];
+    Backup := BackupDir + '\' + PreviousFiles[I];
+    if Committed then
+      DeleteFile(Backup)
+    else if not MoveFileEx(Backup, Target, 1) then
+      Log('Could not restore ' + Target + ' from ' + Backup);
+    Folder := ExtractFileDir(Backup);
+    while (Length(Folder) > Length(BackupDir)) and RemoveDir(Folder) do
+      Folder := ExtractFileDir(Folder);
+  end;
+  if not RemoveDir(BackupDir) then
+    SuppressibleMsgBox('有备份文件未能恢复或清理，已保留在 ' + BackupDir, mbError, MB_OK, IDOK);
+  PreviousFiles.Free;
+end;
+
 function InitializeSetup(): Boolean;
 var
   OldDir: String;

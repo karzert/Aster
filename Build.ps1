@@ -28,8 +28,13 @@ if($Installer){
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (!$compiler) { $compiler = (Get-Command ISCC.exe).Source }
     $version = ([xml](Get-Content Aster/Aster.csproj -Raw)).Project.PropertyGroup.Version
+    $payload = (Resolve-Path dist/Aster).Path
+    Get-ChildItem -LiteralPath $payload -Recurse -File | ForEach-Object {
+        [IO.Path]::GetRelativePath($payload, $_.FullName)
+    } | Set-Content -Encoding utf8BOM dist/upgrade-files.txt
     & $compiler /Q "/DAppVersion=$version" "/DNumericVersion=$($version.Split('-')[0]).0" Packaging/Aster.iss
     Assert-Step ISCC
+    Remove-Item -LiteralPath dist/upgrade-files.txt
     if ((Get-Item dist/Aster-Setup-x64.exe).VersionInfo.ProductVersion.Trim() -cne $version) { throw 'Incorrect installer version' }
     [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path dist/Aster).Path, "$PWD\dist\Aster-win-x64.zip", 'Optimal', $true)
 }

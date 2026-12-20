@@ -13,7 +13,7 @@ if ($LASTEXITCODE -or !$commit -or (& $gh api "repos/$repo/commits/main" --jq .s
     throw 'Push the tested commit to main before publishing.'
 }
 $version = ([xml](Get-Content Aster/Aster.csproj -Raw)).Project.PropertyGroup.Version
-if ($Stable.IsPresent -ne ($version -notmatch '-preview\.')) { throw 'Stable releases require a stable version and -Stable.' }
+if (!$Stable -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Only stable releases are supported. Use a three-part version and -Stable.' }
 $tag = "v$version"
 if ((Get-Item dist/Aster/Aster.exe).VersionInfo.ProductVersion.Split('+')[0] -ne $version) { throw 'Unexpected application version' }
 $latest = & $gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name'
@@ -28,8 +28,7 @@ $files = 'Aster-Setup-x64.exe','Aster-Setup-x64.exe.sig','Aster-win-x64.zip'
 $digests = foreach ($file in $files) { "$((Get-FileHash -LiteralPath "dist/$file").Hash.ToLowerInvariant())  $file" }
 $digests | Set-Content -Encoding ascii dist/SHA256SUMS.txt
 $assets = @($files + 'SHA256SUMS.txt' | ForEach-Object { "dist/$_" })
-$options = if ($Stable) { @('--latest') } else { @('--prerelease','--latest=false') }
-& $gh release create $tag --repo $repo --target $commit --title "Aster $version" --notes-file $notesPath @options @assets
+& $gh release create $tag --repo $repo --target $commit --title "Aster $version" --notes-file $notesPath --latest @assets
 if ($LASTEXITCODE) { throw 'Release incomplete. Inspect GitHub before retrying.' }
 & $gh release view $tag --repo $repo --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,assets:[.assets[].name]}'
 if ($LASTEXITCODE) { throw 'Verify the new release manually.' }

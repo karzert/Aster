@@ -57,6 +57,28 @@ try {
     Invoke-Wizard $PreviousInstaller 'install' "/DIR=""$target"" /TASKS=desktopicon"
     Assert-Registration $previous
     Set-Content -LiteralPath $marker 'keep'
+    if ($previous -ne $version) {
+        # Block an upgrade after the installer starts preserving files, then verify the old payload.
+        $oldFiles = Get-ChildItem -LiteralPath $target -File -Recurse |
+            Where-Object Name -notlike 'unins*' | Get-FileHash
+        $log = Join-Path $logDir 'locked.log'
+        $locked = [IO.File]::Open("$target\Microsoft.ui.xaml.dll", 'Open', 'Read', 'None')
+        try {
+            $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=""$log"""
+            $process = Start-Process -FilePath $setup -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+        } finally { $locked.Dispose() }
+        if ($process.ExitCode -eq 0 -or
+            !(Select-String -LiteralPath $log -SimpleMatch 'Upgrade blocked:') -or
+            !(Select-String -LiteralPath $log -SimpleMatch 'Restoring previous Aster files')) {
+            throw "Expected rollback on file in use. See $log"
+        }
+        Assert-Registration $previous
+        foreach ($file in $oldFiles) {
+            if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Rollback mismatch $($file.Path)" }
+        }
+        if (Test-Path -LiteralPath "$target\.aster-rollback") { throw 'Rollback folder not cleaned up' }
+        "PASS $drive blocked upgrade (exit $($process.ExitCode)) restored $($oldFiles.Count) files including marker"
+    }
     Invoke-Wizard $setup 'upgrade'
     Assert-Registration $version
     $files = Get-ChildItem $source -File -Recurse

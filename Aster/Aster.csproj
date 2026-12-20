@@ -19,7 +19,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <DefaultLanguage>zh-CN</DefaultLanguage>
     <DefineConstants Condition="'$(DesktopChecks)'=='true'">$(DefineConstants);DESKTOP_CHECKS</DefineConstants>
-    <Version>1.4.1-preview.1</Version>
+    <Version>1.4.2</Version>
     <AssemblyName>Aster</AssemblyName>
     <RootNamespace>Aster</RootNamespace>
     <Product>Aster</Product>
