@@ -69,6 +69,7 @@ internal sealed class Preferences
 {
     public int Theme { get; set; } = 1;
     public int Material { get; set; }
+    public int TabBarTransparency { get; set; } = 50;
     public int Scheme { get; set; }
     public string Font { get; set; } = "Cascadia Mono";
     public int FontSize { get; set; } = 15;
@@ -187,6 +188,7 @@ internal sealed class Profiles
                 throw new InvalidDataException("分组路径无效。");
         var s = Settings;
         if (Version != 1 || s.Theme is < 0 or > 2 || s.Material is < 0 or > 3 || (uint)s.Scheme >= TerminalScheme.All.Length
+            || s.TabBarTransparency is < 0 or > 100
             || s.FontSize is < 8 or > 40 || s.History is < 100 or > 1_000_000 || string.IsNullOrWhiteSpace(s.Font)
             || s.Timeout is < 1 or > 600 || s.KeepAlive is < 0 or > 3600
             || !new Preferences().Keys.Keys.ToHashSet().SetEquals(s.Keys.Keys)

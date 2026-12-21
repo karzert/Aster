@@ -128,12 +128,10 @@ public partial class App : Application
         if (!Windows.Contains(window) || window.Content is not FrameworkElement root || window.AppWindow?.TitleBar is not { } bar)
             return;
         var dark = root.ActualTheme == ElementTheme.Dark;
+        if (window is MainWindow main) main.ApplyTabAcrylic();
         bar.ButtonForegroundColor = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
         if (window == Main)
-        {
             bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
-            Main.CaptionTint(dark);
-        }
         else
         {
             bar.BackgroundColor = bar.ButtonBackgroundColor = dark ? Ink(0x252525).Color : Ink(0xF3F3F3).Color;
@@ -153,6 +151,12 @@ public partial class App : Application
         };
         try
         {
+            if (window is MainWindow main && main.UseTabAcrylic(Options.Material == 0))
+            {
+                root.Style = null;
+                Caption(window);
+                return;
+            }
             SystemBackdrop? backdrop = Options.Material switch
             {
                 0 => window.SystemBackdrop as DesktopAcrylicBackdrop ?? new DesktopAcrylicBackdrop(),

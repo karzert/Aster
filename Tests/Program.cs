@@ -40,6 +40,12 @@ shortcuts.AssignKey("复制","Ctrl+Alt+F9");
 new Profiles { Settings = shortcuts }.Validate();
 Check(Preferences.Chord(shortcuts.Keys["复制"]) == "Ctrl+Alt+F9" && !Preferences.ValidKey("Ctrl+C"), "modifier and function-key mapping");
 var legacy = System.Text.Json.JsonSerializer.Deserialize<Preferences>("""{"TabWidth":320,"FontSize":18}""")!;
+Check(legacy.TabBarTransparency == 50, "legacy preferences default to 50% tab transparency");
+foreach (var percent in new[] { -1, 101 })
+{
+    try { new Profiles { Settings = new() { TabBarTransparency = percent } }.Validate(); throw new Exception("invalid transparency"); }
+    catch (InvalidDataException) { Check(true, $"reject tab transparency {percent}"); }
+}
 Check(legacy.FontSize == 18 && !System.Text.Json.JsonSerializer.Serialize(legacy).Contains("TabWidth"), "old tab width ignored, preferences retained");
 if (args is ["--shortcuts"])
     return;
@@ -68,6 +74,7 @@ var h = new HostProfile { Host = "127.0.0.1", Username = "tester", Name = "Loopb
 store.Data.Hosts.Add(h);
 store.Data.Workspace.Add(new([h.Id, h.Id], "split", true, 1));
 store.Data.Settings.FontSize = 16;
+store.Data.Settings.TabBarTransparency = 73;
 await store.SaveSecretAsync(h, secret);
 await store.SaveAsync();
 var split = new PaneLayout(0).Split(0, 1, true).Split(0, 2, false);
@@ -89,6 +96,7 @@ Check(!File.ReadAllText(store.FileName).Contains(secret) && await store.ReadSecr
 await ProfileStore.ExportAsync(root + "/backup.json", read, true);
 Check((await ProfileStore.ReadAsync(root + "/backup.json")).Hosts.Single().CredentialId == null, "sanitized backup");
 var restored = await ProfileStore.ReadBackupAsync(root + "/backup.json");
+Check(read.Settings.TabBarTransparency == 73 && restored.Settings.TabBarTransparency == 73, "tab transparency persists and survives backup");
 Check(restored.ExportKind == null && restored.Hosts.Single().CredentialId == null &&
       restored.Workspace.Count == 2 && restored.Settings.FontSize == 16, "backup round trip with workspace");
 await ProfileStore.ExportAsync(root + "/hosts.json", read, false);

@@ -64,13 +64,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    internal void CaptionTint(bool dark)
-    {
-        var tint = Ink(dark ? 0x111111u : 0xFFFFFFu);
-        tint.Opacity = Options.Material == 0 ? .32 : .08;
-        CaptionArea.Background = tint;
-    }
-
     public MainWindow()
     {
         InitializeComponent();
@@ -96,6 +89,22 @@ public sealed partial class MainWindow : Window
                     throw new OperationCanceledException("已取消认证。");
                 return inputs.Select(i => i is PasswordBox p ? p.Password : ((TextBox)i).Text).ToArray();
             }), PasswordSaved);
+        Root.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Escape && tabDrag != null)
+            {
+                EndTabDrag();
+                e.Handled = true;
+            }
+        };
+        Activated += (_, e) =>
+        {
+            acrylicState.IsInputActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (!acrylicState.IsInputActive) EndTabDrag();
+        };
+        Closed += (_, _) => UseTabAcrylic(false);
+        edgeScroll.Tick += ScrollTabEdge;
+        Strip.ViewChanged += (_, _) => PreviewTabOrder();
         Add.Click += (_, _) => Quick();
         More.Click += (_, _) => Menu();
         Root.SizeChanged += (_, _) => ArrangeTabs();
@@ -270,6 +279,7 @@ public sealed partial class MainWindow : Window
 
     void ArrangeTabs()
     {
+        EndTabDrag();
         if (Root.XamlRoot == null)
             return;
         // Reserve the caption buttons, new-tab controls and a small draggable area.
@@ -291,11 +301,12 @@ public sealed partial class MainWindow : Window
                 (int)Math.Ceiling(Controls.ActualWidth * dpi), (int)Math.Ceiling(Controls.ActualHeight * dpi))]);
     }
 
-    Tab? dragged;
     Tab CreateTab(string? title = null)
     {
+        EndTabDrag();
         var tab = new Tab { Custom = title };
-        var open = Btn("", () => Select(tab));
+        var open = new TabButton(this, tab);
+        open.Click += (_, _) => Select(tab);
         open.Style = (Style)Application.Current.Resources["SubtleButtonStyle"];
         open.MinHeight = 0;
         open.Padding = new(9, 0, 32, 0);
@@ -321,23 +332,6 @@ public sealed partial class MainWindow : Window
             if (!tab.StartOnSelect) Select(tab, reconnect: false);
             TabMenu(tab, e.GetPosition(tab.Header));
             e.Handled = true;
-        };
-        open.CanDrag = true;
-        open.DragStarting += (_, e) => { dragged = tab; e.Data.SetData("Aster.Tab", "move"); e.AllowedOperations = DataPackageOperation.Move; };
-        open.DropCompleted += (_, _) => dragged = null;
-        tab.Header.AllowDrop = true;
-        tab.Header.DragOver += (_, e) => { if (dragged != null) e.AcceptedOperation = DataPackageOperation.Move; };
-        tab.Header.Drop += (_, e) =>
-        {
-            if (dragged == null || dragged == tab)
-                return;
-            int index = tabs.IndexOf(tab);
-            tabs.Remove(dragged);
-            tabs.Insert(index, dragged);
-            Tabs.Children.Remove(dragged.Header);
-            Tabs.Children.Insert(index, dragged.Header);
-            dragged = null;
-            Remember();
         };
         tabs.Add(tab);
         Tabs.Children.Add(tab.Header);
@@ -402,6 +396,7 @@ public sealed partial class MainWindow : Window
 
     void Select(Tab tab, bool reconnect = true)
     {
+        EndTabDrag();
         bool switching = active != tab;
         if (active != null && active != tab)
         {
@@ -703,6 +698,7 @@ public sealed partial class MainWindow : Window
         var count = set.Sum(t => t.Panes.Count(p => p.Live));
         if (count > 0 && !await Confirm(this, "关闭标签？", $"将断开 {count} 个会话及相关的文件传输和隧道。", "关闭"))
             return;
+        EndTabDrag();
         int next = tabs.IndexOf(active!);
         var closingSettings = active?.Settings != null && set.Contains(active);
         foreach (var tab in set)
@@ -765,6 +761,7 @@ public sealed partial class MainWindow : Window
     }
     void Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        EndTabDrag();
         if (approved)
             return;
         args.Cancel = true;

@@ -51,7 +51,7 @@ internal sealed class SettingsPage
         sample.Child = Stack(preview, swatches);
     }
 
-    void Line(string label, FrameworkElement control, string? note = null)
+    Grid Line(string label, FrameworkElement control, string? note = null)
     {
         var text = Stack(Text(label));
         text.VerticalAlignment = VerticalAlignment.Center;
@@ -66,8 +66,43 @@ internal sealed class SettingsPage
         panel.CornerRadius = new(8);
         panel.Style = ThemeStyle("SettingRow");
         body.Children.Add(panel);
+        return panel;
     }
-    void Option(string label, int index, string[] items, Action<int> update)
+
+    void WindowMaterial(Preferences settings)
+    {
+        var material = Option("窗口材质", settings.Material, ["Acrylic", "Mica", "Mica Alt", "纯色"], value => settings.Material = value);
+        var slider = new Slider
+        {
+            Width = 170, Minimum = 0, Maximum = 100, StepFrequency = 1,
+            Value = settings.TabBarTransparency, IsThumbToolTipEnabled = false
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "标签栏透明度");
+        var percent = Text($"{settings.TabBarTransparency}%");
+        percent.Width = 42;
+        percent.TextAlignment = TextAlignment.Right;
+        percent.VerticalAlignment = VerticalAlignment.Center;
+        var saveDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        saveDelay.Tick += (_, _) =>
+        {
+            saveDelay.Stop();
+            _ = Save();
+        };
+        slider.ValueChanged += (_, e) =>
+        {
+            settings.TabBarTransparency = (int)Math.Round(e.NewValue);
+            percent.Text = $"{settings.TabBarTransparency}%";
+            Main.SetTabTransparency(settings.TabBarTransparency);
+            saveDelay.Stop();
+            saveDelay.Start();
+        };
+
+        var row = Line("标签栏透明度", Row(slider, percent));
+        row.Visibility = Visible(settings.Material == 0);
+        material.SelectionChanged += (_, _) => row.Visibility = Visible(material.SelectedIndex == 0);
+    }
+
+    ComboBox Option(string label, int index, string[] items, Action<int> update)
     {
         var combo = Choice(label, items);
         combo.Header = null;
@@ -79,6 +114,7 @@ internal sealed class SettingsPage
             combo.SelectionChanged += (_, _) => combo.FontFamily = new(TerminalSettings.Face);
         }
         Line(label, combo);
+        return combo;
     }
     void Toggle(string label, bool value, Action<bool> update, string note)
     {
@@ -153,7 +189,7 @@ internal sealed class SettingsPage
         {
             case 0:
                 Option("应用主题", s.Theme, ["跟随系统", "深色", "浅色"], v => s.Theme = v);
-                Option("窗口材质", s.Material, ["Acrylic", "Mica", "Mica Alt", "纯色"], v => s.Material = v);
+                WindowMaterial(s);
                 Option("终端配色", s.Scheme, Array.ConvertAll(TerminalScheme.All, scheme => scheme.Name), v => s.Scheme = v);
                 body.Children.Add(Text("系统关闭透明效果或窗口失焦时，材质可能显示为纯色。", 12, true));
                 break;

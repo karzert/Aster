@@ -67,6 +67,15 @@ public sealed partial class MainWindow
         var tree=processes.Where(p=>ids.Contains(p.id)).ToArray();
         return(tree.Length,tree.Sum(p=>p.ws),tree.Sum(p=>p.mem),tree.Sum(p=>p.cpu));
     }
+    void DragHeader(int from, double distance, bool commit = true)
+    {
+        var button = (TabButton)tabs[from].Header.Children[0];
+        tabDrag = button;
+        button.StartX = from * (button.ActualWidth + Tabs.Spacing) + 30;
+        MoveTabDrag(button.StartX + distance - Strip.HorizontalOffset);
+        EndTabDrag(commit);
+    }
+
     async Task CheckTabs()
     {
         static void Verify(bool ok, string description)
@@ -90,7 +99,10 @@ public sealed partial class MainWindow
             await WaitForCapture("empty");
             var homePanel = HomePanel();
             Log($"home width={HomeSurface().ActualWidth}, content={homePanel.ActualWidth}, height={HomeSurface().ActualHeight}");
-            Verify(HomeSurface().ActualWidth == 482 && homePanel.ActualWidth == 440,"compact home dimensions");
+            // Layout rounding can shift a border by one physical pixel at fractional DPI.
+            double pixel = 1 / Root.XamlRoot.RasterizationScale;
+            Verify(Math.Abs(HomeSurface().ActualWidth - 482) <= pixel &&
+                   Math.Abs(homePanel.ActualWidth - 440) <= pixel, "compact home dimensions");
             Verify(HomeSurface().Background != null && HomeSurface().BorderThickness.Left == 1, "single native home surface");
             var footer = (Grid)homePanel.Children.Last();
             Verify(footer.Children.OfType<Button>().Count() == 1, "one connection manager action on home");
@@ -128,6 +140,16 @@ public sealed partial class MainWindow
         var settings = active!;
         await Task.Delay(500);
         Verify(settings.Header.ActualWidth == 200 && session.Header.ActualWidth == 200, "two 200 DIP tabs");
+        DragHeader(0, 4);
+        Verify(tabs[0] == session && active == settings, "small pointer motion keeps order");
+        double HeaderX(Tab t) => t.Header.TransformToVisual(Tabs).TransformPoint(new(0, 0)).X;
+        var before = tabs.Select(HeaderX).ToArray();
+        DragHeader(0, 201, false);
+        Verify(tabs[0] == session && before.SequenceEqual(tabs.Select(HeaderX)), "cancel restores both header positions");
+        DragHeader(0, 202);
+        Verify(tabs[1] == session && Tabs.Children[1] == session.Header && active == settings, "background drag keeps settings active");
+        DragHeader(0, 202);
+        Verify(tabs[0] == session && active == settings && session.Selected!.Terminal == terminal, "moving settings retains local terminal");
         Log($"title {CaptionArea.ActualHeight} DIP, native buttons {AppWindow.TitleBar.Height}px, DPI scale {Root.XamlRoot.RasterizationScale}");
         Verify(Math.Abs(CaptionArea.ActualHeight * Root.XamlRoot.RasterizationScale - AppWindow.TitleBar.Height) <= 1, "native caption matches content height");
         Remember();
@@ -170,6 +192,31 @@ public sealed partial class MainWindow
         App.Refresh();
         Select(settings);
         await WaitForCapture("settings");
+        var appearance = (StackPanel)((Grid)((ScrollViewer)settings.Page.Children[1]).Content).Children[0];
+        var materialBox = (ComboBox)((Grid)appearance.Children[2]).Children[1];
+        var opacityRow = (Grid)appearance.Children[3];
+        var controls = (StackPanel)opacityRow.Children[1];
+        var slider = (Slider)controls.Children[0];
+        var percent = (TextBlock)controls.Children[1];
+        Verify(slider.Value == 50 && percent.Text == "50%" && opacityRow.Visibility == Visibility.Visible, "default acrylic transparency");
+        var originalBackdrop = acrylic;
+        foreach (int value in new[] { 0, 100, 73 })
+        {
+            slider.Value = value;
+            await Task.Delay(100);
+            Verify(Options.TabBarTransparency == value && percent.Text == $"{value}%" && originalBackdrop == acrylic &&
+                   (acrylic == null || Math.Abs(acrylic.TintOpacity - (100 - value) / 100f) < .001) &&
+                   session.Selected!.Terminal == terminal, $"live tab transparency {value}% without replacing backdrop or session");
+        }
+        await Task.Delay(700);
+        Verify((await ProfileStore.ReadAsync(Store.FileName)).Settings.TabBarTransparency == 73, "slider saves last value to disk");
+        foreach (int index in new[] { 1, 2, 3, 0 })
+        {
+            materialBox.SelectedIndex = index;
+            await Task.Delay(150);
+            Verify(opacityRow.Visibility == Visible(index == 0) && slider.Value == 73, $"material {index} slider visibility and retention");
+        }
+        slider.Value = 50;
 
         var navigation = (ListView)((StackPanel)((ScrollViewer)settings.Page.Children[0]).Content).Children[1];
         navigation.SelectedIndex = 1;
@@ -217,6 +264,10 @@ public sealed partial class MainWindow
         }
         await Task.Delay(300);
         Verify(tabs.All(t => t.Header.Width == 100) && Strip.ScrollableWidth > 0, "overflow scrolls at 100 DIP");
+        DragHeader(0, 2000);
+        Verify(tabs[^1] == session && Tabs.Children.Last() == session.Header && current?.Terminal == terminal, "move active tab to overflow end");
+        DragHeader(tabs.Count - 1, -2000);
+        Verify(tabs[0] == session && tabs.Select(t => t.Header).SequenceEqual(Tabs.Children.OfType<Grid>()), "restore first position and visual order");
         await CloseTabs(tabs.Skip(2).ToArray());
         Verify(tabs.All(t => t.Header.Width == 200), "width returns to 200 DIP after closing tabs");
         Select(settings);
@@ -229,6 +280,11 @@ public sealed partial class MainWindow
                 App.Refresh();
                 await Task.Delay(250);
                 Verify(Root.ActualTheme == (theme == 1 ? ElementTheme.Dark : ElementTheme.Light), $"material {material}, theme {theme}");
+                if (material == 0 && Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported())
+                    Verify(acrylic != null && acrylicState.Theme == (theme == 1 ? Microsoft.UI.Composition.SystemBackdrops.SystemBackdropTheme.Dark : Microsoft.UI.Composition.SystemBackdrops.SystemBackdropTheme.Light), $"tab strip acrylic attached, theme {theme}");
+                Verify(CaptionArea.Background is SolidColorBrush caption && caption.Color.A == 0 &&
+                       Body.Background is SolidColorBrush surface && surface.Color.A == 255,
+                       $"transparent caption and opaque content, material {material}, theme {theme}");
             }
         }
         navigation.SelectedIndex = 0;
@@ -407,13 +463,20 @@ public sealed partial class MainWindow
             Command("关闭标签");
             Check(active == null && Offline(tabs[0]), "closing settings from home does not start a fallback connection");
             await CloseTabs([tabs[0]]);
-            Data.Workspace = [new([local.Id], null, true, 0), new([host.Id], null, true, 0),
+            Data.Workspace = [new([host.Id], null, true, 0), new([local.Id], null, true, 0),
                 new([host.Id, local.Id], "联合调试", true, 0, new(-1, true, .6, new(0), new(1)))];
-            Data.ActiveTab = 1;
+            Data.ActiveTab = 0;
             RestoreLayout(activateLast: false);
             Check(active == null && tabs.All(Offline), "import does not start sessions");
-            Select(tabs[1]);
+            Select(tabs[0]);
             await WaitForSsh(current!);
+            var connected = current!.Connection;
+            var dormant = tabs[2];
+            DragHeader(2, -1000);
+            Check(tabs[0] == dormant && Offline(dormant) && current.Connection == connected, "dragging dormant split does not connect");
+            DragHeader(0, 1000);
+            DragHeader(0, tabs[0].Header.ActualWidth + Tabs.Spacing);
+            Check(active == tabs[1] && current.Connection == connected && Data.ActiveTab == 1, "dragged SSH retains connection and updates restore index");
             Command("设置");
             Remember();
             Check(Data.ActiveTab == 1 && Data.Workspace.Count == 3, "last session remembered behind settings");
