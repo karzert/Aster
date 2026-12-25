@@ -309,8 +309,13 @@ internal sealed class SettingsPage
                 if (release == null) { status.Text = "当前已是最新版本"; return; }
                 status.Text = $"发现新版本 {release.Tag}";
                 var info = Stack(Text($"Windows 11 x64   ·   EXE   ·   {release.Size / 1048576.0:F1} MB"));
-                if (release.Notes.Length > 0)
-                    info.Children.Add(new ScrollViewer { Content = Text(release.Notes, 13), MaxHeight = 200 });
+                var changes = Stack();
+                changes.Spacing = 6;
+                foreach (var line in OnlineUpdate.NoteLines(release.Notes))
+                    changes.Children.Add(line.Heading ? Heading(line.Text, 15) : Text(line.Text, 14));
+                if (changes.Children.Count == 0)
+                    changes.Children.Add(Text("此版本暂未提供更新说明。", 14, true));
+                info.Children.Add(new ScrollViewer { Content = changes, MaxHeight = 240 });
                 info.Children.Add(Text("下载并验证后再确认安装。免安装版会转为使用安装向导，原解压目录保留。", 12, true));
                 if (!await Ask(Main, $"更新到 {release.Tag}？", info, "下载更新", "稍后", cancel.Token)) return;
                 progress.IsIndeterminate = false;

@@ -71,6 +71,20 @@ internal static class OnlineUpdate
         return new(name, size, digest[7..], notes.Length > 2000 ? notes[..2000] + "…" : notes);
     }
 
+    internal static IEnumerable<(string Text, bool Heading)> NoteLines(string notes)
+    {
+        foreach (var raw in notes.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            bool heading = line.StartsWith("#");
+            if (heading) line = line.TrimStart('#').Trim();
+            if (line.StartsWith("- ") || line.StartsWith("* ")) line = "• " + line[2..];
+            line = line.Replace("**", "").Replace("\u0060", "");
+            if (line.Length > 0) yield return (line, heading);
+        }
+    }
+
     static async Task<HttpResponseMessage> OpenAsset(HttpClient client, string tag, string file, CancellationToken ct)
     {
         var url = new Uri($"https://github.com/{Repository}/releases/download/{tag}/{file}");

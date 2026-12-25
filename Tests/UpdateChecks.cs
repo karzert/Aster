@@ -23,6 +23,10 @@ static class UpdateChecks
 
     public static async Task RunAsync()
     {
+        var lines = OnlineUpdate.NoteLines("## 新增功能\r\n- **上传**\n\n## 问题修复\n* 修复下载").ToArray();
+        Pass(lines.SequenceEqual(new[] { ("新增功能", true), ("• 上传", false), ("问题修复", true), ("• 修复下载", false) }),
+            "release notes show headings and bullets without markup");
+        Pass(!OnlineUpdate.NoteLines(" \r\n").Any(), "empty release notes");
         byte[] data = RandomNumberGenerator.GetBytes(180000);
         var hash = Convert.ToHexStringLower(SHA256.HashData(data));
         object Item(string tag, bool prerelease = false, bool draft = false) => new
