@@ -793,7 +793,28 @@ public sealed partial class MainWindow
                     }
                     throw new Exception("Missing output " + text);
                 }
+                var report = modem.Progress!;
+                modem.Progress = (name, done, total) =>
+                {
+                    if (done < 0) Log("transfer " + name);
+                    report(name, done, total);
+                };
                 await WaitOutput("测试就绪");
+                var pane = current!;
+                var viewport = (FrameworkElement?)pane.History?.Root ?? pane.Terminal!;
+                var height = viewport.ActualHeight;
+                modem.Progress!("sample.bin", 100, 200);
+                await Task.Delay(250);
+                var progress = pane.View.Children.OfType<Grid>().Single(g => Grid.GetRow(g) == 1);
+                var top = progress.TransformToVisual(pane.View).TransformPoint(new(0, 0)).Y;
+                if (top < viewport.ActualHeight - 1 || viewport.ActualHeight >= height || progress.ActualHeight == 0)
+                    throw new Exception("transfer overlaps terminal");
+                Log("PASS transfer panel below terminal");
+                modem.Progress!("传输完成", -1, 0);
+                await Task.Delay(2800);
+                if (Math.Abs(viewport.ActualHeight - height) > 1 || pane.View.Children.Contains(progress))
+                    throw new Exception("terminal height not restored");
+                Log("PASS terminal height restored");
                 foreach (var command in new[] { "rz", "sz" })
                 {
                     if (command == "sz") File.Delete(local);

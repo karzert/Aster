@@ -53,6 +53,7 @@ public sealed partial class MainWindow
         long lastUpdate = 0;
         bool upload = false;
         Grid? panel = null;
+        Grid? previous = null;
         TextBlock status = null!;
         ProgressBar bar = null!;
         Button action = null!;
@@ -76,15 +77,23 @@ public sealed partial class MainWindow
             DispatcherQueue.TryEnqueue(async () =>
             {
                 if (pane.Connection is not SshConnection ssh || !ssh.Owns(modem)) return;
+                if (previous != null)
+                {
+                    pane.View.Children.Remove(previous);
+                    previous = null;
+                }
                 if (panel == null)
                 {
-                    status = Text("");
+                    status = Text("", 13);
+                    status.TextWrapping = TextWrapping.NoWrap;
+                    status.TextTrimming = TextTrimming.CharacterEllipsis;
                     bar = new ProgressBar();
                     action = Btn("取消", modem.Stop);
                     panel = Pair(Stack(status, bar), action);
                     panel.Style = ThemeStyle("SettingRow");
-                    panel.Padding = new(16, 12, 16, 12);
-                    panel.VerticalAlignment = VerticalAlignment.Bottom;
+                    panel.Padding = new(12, 6, 12, 6);
+                    panel.Background = Brush("ApplicationPageBackgroundThemeBrush");
+                    Grid.SetRow(panel, 1);
                     pane.View.Children.Add(panel);
                 }
                 if (done >= 0)
@@ -97,6 +106,7 @@ public sealed partial class MainWindow
                 bar.Visibility = Visibility.Collapsed;
                 action.Content = "关闭";
                 var finished = panel;
+                previous = finished;
                 panel = null;
                 action.Click += (_, _) => pane.View.Children.Remove(finished);
                 if (done == -1)

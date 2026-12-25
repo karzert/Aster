@@ -41,7 +41,12 @@ public sealed partial class MainWindow : Window
     {
         public HostProfile Host = host;
         public bool Saved;
-        public Grid View = new() { Background = Ink(TerminalSettings.Background), RequestedTheme = TerminalSettings.Theme };
+        public Grid View = new()
+        {
+            Background = Ink(TerminalSettings.Background),
+            RequestedTheme = TerminalSettings.Theme,
+            RowDefinitions = { new(), new() { Height = GridLength.Auto } }
+        };
         public ITerminalConnection? Connection;
         public TermControl? Terminal;
         public HistoryViewport? History;
@@ -628,6 +633,7 @@ public sealed partial class MainWindow : Window
                 tc.WriteToClipboard -= Copy;
             };
             p.View.Children.Add(p.History is { } history ? history.Root : tc);
+            Grid.SetRowSpan(p.FocusMark, 2);
             p.View.Children.Add(p.FocusMark);
 
         }
