@@ -10,6 +10,16 @@ static void Check(bool ok, string name)
         throw new Exception(name);
     Console.WriteLine("PASS " + name);
 }
+if (args is ["--interop", var tools])
+{
+    await ZmodemChecks.Interop(tools);
+    return;
+}
+if (args is ["--zmodem"])
+{
+    await ZmodemChecks.Run();
+    return;
+}
 if (args is ["--updates"])
 {
     await UpdateChecks.RunAsync();

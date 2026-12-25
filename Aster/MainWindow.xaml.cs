@@ -557,7 +557,7 @@ public sealed partial class MainWindow : Window
                 conn = c;
             }
             else
-                conn = new SshConnection(Ssh, h, secret);
+                conn = new SshConnection(Ssh, h, secret) { ConfigureTransfer = modem => AttachTransfer(p, modem) };
             p.Connection = conn;
             var settings = new TerminalSettings();
             var tc = new TermControl(settings, settings, conn) { OwningHwnd = hwnd };

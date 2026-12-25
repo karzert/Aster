@@ -755,6 +755,68 @@ public sealed partial class MainWindow
             await Task.Delay(500);
         Log("SSH "+current?.Connection?.State+" "+(current?.Connection as SshConnection)?.Error);
         if (current?.Connection is not SshConnection { Client: not null }) return;
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "zmodem.flag")))
+        {
+            try
+            {
+                var ssh = (SshConnection)current.Connection;
+                var local = Path.Combine(Store.Folder, "sample.bin");
+                byte[] data = new byte[256 * 1024];
+                new Random(42).NextBytes(data);
+                File.WriteAllBytes(local, data);
+                if (File.Exists(Path.Combine(AppContext.BaseDirectory, "picker.flag")))
+                {
+                    foreach (var name in new string?[] { null, "sample.bin", "sample.bin" })
+                    {
+                        bool batch = name != null && !File.Exists(local);
+                        Log("picker " + (name == null ? "upload" : batch ? "folder" : "save"));
+                        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                        try
+                        {
+                            if ((await ChooseTransfer(name, batch, cancellation.Token)).Length != 0)
+                                throw new Exception("unexpected selection");
+                        }
+                        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+                        Log("PASS picker canceled");
+                        if (name != null) File.Delete(local);
+                    }
+                    return;
+                }
+                var modem = ssh.TestModem;
+                modem.Choose = (_, _, _) => Task.FromResult(new[] { local });
+                async Task WaitOutput(string text)
+                {
+                    for (int i = 0; i < 150; i++)
+                    {
+                        if (current.Terminal!.ReadEntireBuffer().Contains(text)) return;
+                        await Task.Delay(100);
+                    }
+                    throw new Exception("Missing output " + text);
+                }
+                await WaitOutput("测试就绪");
+                foreach (var command in new[] { "rz", "sz" })
+                {
+                    if (command == "sz") File.Delete(local);
+                    ssh.WriteInput((command + "\n").ToCharArray());
+                    var remote = Path.Combine(server.GetProperty("root").GetString()!, "sample.bin");
+                    for (int i = 0; i < 150 && !File.Exists(remote); i++) await Task.Delay(100);
+                    for (int i = 0; i < 150 && (modem.Busy || !File.Exists(local)); i++) await Task.Delay(100);
+                    if (!File.ReadAllBytes(local).SequenceEqual(data) || !File.ReadAllBytes(remote).SequenceEqual(data))
+                        throw new Exception("file mismatch");
+                    ssh.WriteInput(("prompt-" + command + "\n").ToCharArray());
+                    await WaitOutput("prompt-" + command);
+                    Log("PASS SSH " + command + " and terminal recovery");
+                }
+            }
+            catch (Exception ex) { Log("FAILED " + ex); Environment.ExitCode = 1; }
+            finally
+            {
+                approved = true;
+                current?.Release();
+                Close();
+            }
+            return;
+        }
         async Task WaitFor(string checkpoint)
         {
             var flag = Path.Combine(AppContext.BaseDirectory, checkpoint + ".flag");

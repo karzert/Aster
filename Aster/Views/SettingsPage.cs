@@ -200,6 +200,8 @@ internal sealed class SettingsPage
                 Numeric("滚动历史行数", s.History, 100, 1_000_000, v => s.History = v, "新会话生效，最多 100 万行。超过 32,000 行时使用加密临时缓存。");
                 break;
             case 2:
+                Toggle("自动识别 rz/sz", s.ZmodemEnabled, v => s.ZmodemEnabled = v, "通过 SSH 终端传输文件");
+                Toggle("下载时询问保存位置", s.AskDownloadPath, v => s.AskDownloadPath = v, "关闭后，sz 文件保存到下载文件夹");
                 Toggle("恢复工作区", s.Restore, v => s.Restore = v, "启动时连接上次选中的标签，其他标签在首次切换时连接");
                 Numeric("连接超时（秒）", s.Timeout, 1, 600, v => s.Timeout = v, "应用于新建主机");
                 Numeric("保活间隔（秒）", s.KeepAlive, 0, 3600, v => s.KeepAlive = v, "应用于新建主机，0 表示关闭");

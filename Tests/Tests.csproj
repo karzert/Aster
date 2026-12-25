@@ -8,7 +8,7 @@
  </PropertyGroup>
  <ItemGroup>
   <Compile Remove="DesktopChecks.cs" />
-  <Compile Include="../Aster/Services/OnlineUpdate.cs" />
+  <Compile Include="../Aster/Services/OnlineUpdate.cs;../Aster/Services/Zmodem.cs" />
   <EmbeddedResource Include="../Aster/UpdateKey.txt" LogicalName="Aster.UpdateKey" />
   <Compile Include="../Aster/Models/*.cs;../Aster/Services/OpenSshImport.cs;../Aster/Services/ProfileStore.cs;../Aster/Services/FileTransfer.cs;../Aster/Services/SftpTransfer.cs;../Aster/Services/SshHighlight.cs;../Aster/Services/History*.cs;../Aster/Services/SshService.cs" />
   <ProjectReference Include="../Vendor/Tmds.Ssh.csproj" />

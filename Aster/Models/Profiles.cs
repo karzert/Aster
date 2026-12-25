@@ -78,6 +78,8 @@ internal sealed class Preferences
     public int KeepAlive { get; set; } = 30;
     public bool CheckKnownHosts { get; set; }
     public bool ConfirmPaste { get; set; } = true;
+    public bool ZmodemEnabled { get; set; } = true;
+    public bool AskDownloadPath { get; set; } = true;
     public bool Restore { get; set; } = true;
     public Dictionary<string, string> Keys { get; set; } = new()
     {

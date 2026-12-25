@@ -1,5 +1,6 @@
 using Microsoft.Terminal.TerminalConnection;
 using System.Threading.Channels;
+using System.Text;
 using Tmds.Ssh;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
@@ -11,6 +12,12 @@ internal sealed partial class SshConnection(SshService service, HostProfile host
 {
     readonly CancellationTokenSource stop = new();
     volatile Channel<string>? input;
+    volatile Zmodem? transfer;
+#if DESKTOP_CHECKS
+    internal Zmodem TestModem => transfer!;
+#endif
+    internal Action<Zmodem>? ConfigureTransfer;
+    internal bool Owns(Zmodem modem) => transfer == modem;
     volatile ConnectionState state;
     bool interrupted;
     readonly object sync = new();
@@ -69,7 +76,7 @@ internal sealed partial class SshConnection(SshService service, HostProfile host
     public void WriteInput(char[] data)
     {
         var queue = input;
-        if (queue == null || State != ConnectionState.Connected) return;
+        if (transfer?.Busy == true || queue == null || State != ConnectionState.Connected) return;
         if (!queue.Writer.TryWrite(new string(data)) && queue == input)
         {
             Error = "输入队列已满，连接已中断。";
@@ -109,18 +116,28 @@ internal sealed partial class SshConnection(SshService service, HostProfile host
             input = queue;
             Change(ConnectionState.Connected);
             using var io = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var write = WriteAsync(process, queue.Reader, io);
+            using var gate = new SemaphoreSlim(1);
+            var write = WriteAsync(process, queue.Reader, io, gate);
             try
             {
                 var highlight = new SshHighlight();
-                var buffer = new char[16384];
-                while (true)
+                var buffer = new char[16385];
+                var decoder = Encoding.UTF8.GetDecoder();
+                var modem = new Zmodem(async (bytes, ct) =>
+                    (await process.ReadAsync(bytes, bytes, ct).ConfigureAwait(false)).BytesRead,
+                    async (bytes, ct) =>
+                    {
+                        await gate.WaitAsync(ct).ConfigureAwait(false);
+                        try { await process.WriteAsync(bytes, ct).ConfigureAwait(false); }
+                        finally { gate.Release(); }
+                    });
+                ConfigureTransfer?.Invoke(modem);
+                transfer = modem;
+                await modem.Pump(bytes =>
                 {
-                    var (_, count) = await process.ReadAsync(buffer.AsMemory(), buffer.AsMemory(), io.Token).ConfigureAwait(false);
-                    if (count == 0)
-                        break;
-                    TerminalOutput?.Invoke(highlight.Render(buffer.AsSpan(0, count)));
-                }
+                    int count = decoder.GetChars(bytes.Span, buffer, false);
+                    if (count > 0) TerminalOutput?.Invoke(highlight.Render(buffer.AsSpan(0, count)));
+                }, () => App.Options.ZmodemEnabled, io.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -147,13 +164,20 @@ internal sealed partial class SshConnection(SshService service, HostProfile host
         }
     }
 
-    static async Task WriteAsync(RemoteProcess process, ChannelReader<string> reader, CancellationTokenSource io)
+    async Task WriteAsync(RemoteProcess process, ChannelReader<string> reader, CancellationTokenSource io, SemaphoreSlim gate)
     {
         var token = io.Token;
         try
         {
             await foreach (var block in reader.ReadAllAsync(token).ConfigureAwait(false))
-                await process.WriteAsync(block, token).ConfigureAwait(false);
+            {
+                await gate.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    if (transfer?.Busy != true) await process.WriteAsync(block, token).ConfigureAwait(false);
+                }
+                finally { gate.Release(); }
+            }
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {

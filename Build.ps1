@@ -43,6 +43,8 @@ if($Test){
     Assert-Step Tests
     dotnet Tests/bin/Release/net10.0/Tests.dll --updates
     Assert-Step Updates
+    dotnet Tests/bin/Release/net10.0/Tests.dll --zmodem
+    Assert-Step Zmodem
     if(Test-Path .tools/python){$env:PYTHONPATH="$PWD\.tools\python"}
     python Tests/loopback.py
     Assert-Step Loopback
