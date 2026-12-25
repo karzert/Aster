@@ -90,9 +90,9 @@ public sealed partial class MainWindow
                     bar = new ProgressBar();
                     action = Btn("取消", modem.Stop);
                     panel = Pair(Stack(status, bar), action);
-                    panel.Style = ThemeStyle("SettingRow");
+                    // Resolve the background in the pane's theme, including light terminal schemes.
+                    panel.Style = ThemeStyle("Surface");
                     panel.Padding = new(12, 6, 12, 6);
-                    panel.Background = Brush("ApplicationPageBackgroundThemeBrush");
                     Grid.SetRow(panel, 1);
                     pane.View.Children.Add(panel);
                 }
@@ -105,6 +105,11 @@ public sealed partial class MainWindow
                 status.Text = name;
                 bar.Visibility = Visibility.Collapsed;
                 action.Content = "关闭";
+                if (done == -1)
+                {
+                    action.Visibility = Visibility.Collapsed;
+                    panel.Padding = new(12, 5, 12, 5);
+                }
                 var finished = panel;
                 previous = finished;
                 panel = null;

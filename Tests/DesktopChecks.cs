@@ -803,15 +803,30 @@ public sealed partial class MainWindow
                 var pane = current!;
                 var viewport = (FrameworkElement?)pane.History?.Root ?? pane.Terminal!;
                 var height = viewport.ActualHeight;
-                modem.Progress!("sample.bin", 100, 200);
+                modem.Progress!("sample.bin", 1024 * 1024, 100 * 1024 * 1024);
+                await Task.Delay(500);
+                modem.Progress!("sample.bin", 50 * 1024 * 1024, 100 * 1024 * 1024);
                 await Task.Delay(250);
                 var progress = pane.View.Children.OfType<Grid>().Single(g => Grid.GetRow(g) == 1);
                 var top = progress.TransformToVisual(pane.View).TransformPoint(new(0, 0)).Y;
                 if (top < viewport.ActualHeight - 1 || viewport.ActualHeight >= height || progress.ActualHeight == 0)
                     throw new Exception("transfer overlaps terminal");
                 Log("PASS transfer panel below terminal");
+                foreach (var index in new[] { 0, 6, 0 })
+                {
+                    Options.Scheme = index;
+                    App.Refresh();
+                    await Task.Delay(250);
+                    var color = ((SolidColorBrush)progress.Background).Color;
+                    if ((color.R > 128) != TerminalSettings.Scheme.Light)
+                        throw new Exception("transfer background mismatch");
+                    await CaptureSurface(progress, $"progress-{index}.jpg");
+                }
+                Log("PASS transfer follows terminal theme");
                 modem.Progress!("传输完成", -1, 0);
-                await Task.Delay(2800);
+                await Task.Delay(250);
+                await CaptureSurface(progress, "completed.jpg");
+                await Task.Delay(2550);
                 if (Math.Abs(viewport.ActualHeight - height) > 1 || pane.View.Children.Contains(progress))
                     throw new Exception("terminal height not restored");
                 Log("PASS terminal height restored");
